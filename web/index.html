@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banking Management System</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f1;--card:#fff;--ink:#122b27;--main:#0f5c4d}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1c19;--card:#172b27;--ink:#e6f2ee;--main:#2a8a74}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",sans-serif}
+header{background:var(--main);color:#fff;padding:24px;text-align:center}
+main{max-width:760px;margin:auto;padding:16px}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+form,.box{background:var(--card);padding:20px;border-radius:8px}
+input,button{box-sizing:border-box;width:100%;padding:10px;margin-top:8px;font:inherit;border-radius:5px;border:1px solid #8aa}
+button{background:var(--main);color:#fff;border:0;cursor:pointer}
+#balance{font-size:2.4rem;margin:0}
+#msg{min-height:1.5em;font-weight:600;text-align:center}
+[hidden]{display:none!important}
+li{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header><h1>Banking Management System</h1></header>
+<main>
+<p id="msg" role="status"></p>
+<section id="guest">
+  <form data-action="open"><h2>Open account</h2>
+    <input name="name" placeholder="Full name" required>
+    <input name="pin" type="password" placeholder="4-digit PIN" pattern="\d{4}" required>
+    <input name="amount" type="number" min="0" step="0.01" placeholder="First deposit (₹)">
+    <button>Open account</button></form>
+  <form data-action="login"><h2>Log in</h2>
+    <input name="number" placeholder="Account number" required>
+    <input name="pin" type="password" placeholder="PIN" required>
+    <button>Log in</button></form>
+</section>
+<div id="user" hidden>
+  <div class="box"><span id="who"></span><p id="balance"></p><button id="out">Log out</button></div><br>
+  <section>
+    <form data-action="deposit"><h2>Deposit</h2><input name="amount" type="number" min="0.01" step="0.01" placeholder="Amount (₹)" required><button>Deposit</button></form>
+    <form data-action="withdraw"><h2>Withdraw</h2><input name="amount" type="number" min="0.01" step="0.01" placeholder="Amount (₹)" required><button>Withdraw</button></form>
+    <form data-action="transfer"><h2>Transfer</h2><input name="to" placeholder="To account number" required><input name="amount" type="number" min="0.01" step="0.01" placeholder="Amount (₹)" required><button>Transfer</button></form>
+  </section>
+  <div class="box" style="margin-top:16px"><h2>Transactions</h2><ul id="history"></ul></div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let token = "";
+async function call(action, data) {
+  const res = await fetch("/api/" + action, {method: "POST", body: new URLSearchParams({...data, token})});
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error);
+  return out;
+}
+function show(a) {
+  $("guest").hidden = true; $("user").hidden = false;
+  $("who").textContent = a.name + ", account " + a.number;
+  $("balance").textContent = "₹" + a.balance.toLocaleString("en-IN", {minimumFractionDigits: 2});
+  $("history").replaceChildren(...a.history.map(t => Object.assign(document.createElement("li"), {textContent: t})));
+}
+document.querySelectorAll("form").forEach(f => f.onsubmit = async e => {
+  e.preventDefault();
+  const action = f.dataset.action;
+  try {
+    const out = await call(action, Object.fromEntries(new FormData(f)));
+    if (action === "open") $("msg").textContent = "Account opened. Your account number is " + out.number;
+    else if (action === "login") { token = out.token; show(await call("account", {})); $("msg").textContent = ""; }
+    else { show(out); $("msg").textContent = action[0].toUpperCase() + action.slice(1) + " successful"; }
+    f.reset();
+  } catch (err) { $("msg").textContent = err.message; }
+});
+$("out").onclick = async () => { try { await call("logout", {}); } catch (e) {} location.reload(); };
+</script>
+</body>
+</html>
